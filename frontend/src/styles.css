@@ -1,0 +1,97 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+a { color: #3157c8; text-decoration: none; }
+a:hover { color: #203d94; }
+
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar {
+  min-height: 72px; padding: 0 6vw; display: flex; align-items: center;
+  justify-content: space-between; gap: 32px; background: #fff; border-bottom: 1px solid #dfe5ef;
+}
+.brand { display: flex; align-items: center; gap: 12px; color: #172033; }
+.brand:hover { color: #172033; }
+.brand-mark {
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px;
+  color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .04em;
+  background: linear-gradient(135deg, #3157c8, #4f7cf0);
+  box-shadow: 0 7px 18px rgba(49, 87, 200, .24);
+}
+.brand strong, .brand small { display: block; }
+.brand small { margin-top: 2px; color: #6a7487; font-size: 11px; }
+nav { display: flex; gap: 24px; }
+nav a { color: #596579; font-size: 14px; font-weight: 650; }
+nav a.active { color: #3157c8; }
+main { width: min(1180px, 88vw); margin: auto; padding: 72px 0; }
+footer {
+  padding: 22px 6vw; color: #738096; background: #fff; border-top: 1px solid #dfe5ef;
+  font-size: 12px; text-align: center;
+}
+
+.hero-grid {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(330px, .8fr);
+  align-items: center; gap: clamp(48px, 8vw, 110px);
+}
+.hero-copy h1 {
+  max-width: 720px; margin: 14px 0 24px; color: #111a2d;
+  font-size: clamp(42px, 5.4vw, 68px); line-height: 1.04; letter-spacing: -.045em;
+}
+.hero-copy > p { max-width: 660px; color: #5d687c; font-size: 18px; line-height: 1.7; }
+.eyebrow {
+  color: #3157c8; font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase;
+}
+.feature-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.feature-row span {
+  padding: 8px 12px; color: #3d4b63; background: #eaf0fc;
+  border-radius: 999px; font-size: 12px; font-weight: 650;
+}
+.panel {
+  padding: 34px; background: #fff; border: 1px solid #dfe5ef; border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(23, 32, 51, .08);
+}
+.login-card h2 { margin: 28px 0 6px; font-size: 28px; }
+.muted, .phase-notice p { color: #6a7487; line-height: 1.6; }
+.status-pill {
+  width: fit-content; display: flex; align-items: center; gap: 7px; padding: 6px 10px;
+  border-radius: 999px; color: #7b8493; background: #f1f3f6;
+  font-size: 11px; font-weight: 750; text-transform: uppercase;
+}
+.status-pill span { width: 7px; height: 7px; border-radius: 50%; background: #98a1b1; }
+.status-pill.online { color: #1e7856; background: #e6f6ef; }
+.status-pill.online span { background: #27a877; }
+.status-pill.offline { color: #a63b45; background: #fbecee; }
+.status-pill.offline span { background: #d85763; }
+form { display: grid; gap: 18px; margin-top: 28px; }
+label { display: grid; gap: 8px; color: #364258; font-size: 13px; font-weight: 700; }
+input {
+  width: 100%; padding: 13px 14px; color: #172033; background: #f9fafc;
+  border: 1px solid #d7deea; border-radius: 9px; font: inherit;
+}
+button {
+  padding: 13px 18px; color: #fff; background: #3157c8; border: 0;
+  border-radius: 9px; font: inherit; font-weight: 750;
+}
+button:disabled, input:disabled { cursor: not-allowed; opacity: .7; }
+.form-footer { margin: 22px 0 0; color: #6a7487; font-size: 13px; text-align: center; }
+.phase-notice { max-width: 760px; margin: 0 auto; }
+.phase-notice h1 { margin: 14px 0 10px; font-size: clamp(32px, 5vw, 48px); letter-spacing: -.035em; }
+.notice {
+  margin-top: 28px; padding: 16px 18px; color: #4d5e82; background: #eef3fd;
+  border-left: 4px solid #4f7cf0; border-radius: 8px; line-height: 1.55;
+}
+
+@media (max-width: 800px) {
+  .topbar { padding: 14px 5vw; align-items: flex-start; flex-direction: column; }
+  nav { width: 100%; gap: 16px; overflow-x: auto; }
+  main { width: min(90vw, 620px); padding: 48px 0; }
+  .hero-grid { grid-template-columns: 1fr; }
+  .hero-copy h1 { font-size: 44px; }
+}
+
