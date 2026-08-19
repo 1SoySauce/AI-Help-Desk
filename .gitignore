@@ -27,3 +27,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Generated local artifacts
+tmp/
+*.db
+*.sqlite
+*.sqlite3

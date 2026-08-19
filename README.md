@@ -1,173 +1,266 @@
 # AI Help Desk Agent
 
-A portfolio-ready IT service desk MVP that combines trackable support tickets with
-AI-assisted triage and troubleshooting. The application is being built in small,
-explainable phases so its security and business rules remain easy to understand.
+A portfolio-ready, full-stack help desk platform where employees submit and track IT
+tickets, administrators manage the support workflow, and a privacy-conscious AI assistant
+provides structured Tier 1 troubleshooting.
 
-Phase 1 establishes the full-stack foundation. Authentication, ticket persistence, and
-AI calls are intentionally not represented as finished features yet; their routes are
-visible in the frontend as clearly labeled previews.
+> Live demo: **deployment pending** — add the Vercel URL here after completing
+> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+>
+> Repository: **add the public GitHub URL here after publication**.
+
+## The business problem
+
+Small support teams need one secure place to receive requests, preserve the conversation,
+surface issues that need human attention, and provide consistent first-line guidance. This
+project demonstrates that workflow without allowing the AI provider—or the browser—to become
+the authorization boundary.
+
+## Highlights
+
+- Employee registration, login, logout, current-user loading, and owner-scoped ticket access
+- Administrator-only queue, workflow updates, escalation, comments, AI review, and permanent
+  ticket deletion
+- Accessible destructive confirmation with processing, success, and failure states
+- HttpOnly JWT cookie authentication plus Bearer-token support for API clients
+- Explicit `mock` or `openai` AI modes; live failures never become fake successful responses
+- OpenAI Responses API, strict structured output, `store: false`, timeouts, and output validation
+- Ticket and approved-knowledge redaction before provider calls
+- Per-ticket cooldown/attempt limits and a per-user daily AI ceiling
+- PostgreSQL, SQLAlchemy relationships, Alembic migrations, conservative connection pooling
+- React/TypeScript/Vite frontend with responsive loading, empty, error, and offline states
+- Repeatable Docker development, Vercel frontend, Render backend, and Neon PostgreSQL setup
+- Synthetic demo accounts/data restored only through an explicit CLI command
+- 84 backend tests and 5 frontend tests at the final local verification point
+
+## Screenshots
+
+Add final screenshots after the hosted demo is deployed:
+
+| View | Placeholder |
+|---|---|
+| Employee ticket dashboard | `docs/screenshots/employee-dashboard.png` |
+| Ticket details and AI response | `docs/screenshots/ticket-detail.png` |
+| Administrator queue | `docs/screenshots/admin-dashboard.png` |
+| Permanent deletion confirmation | `docs/screenshots/delete-confirmation.png` |
+
+## Technology
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, React Router, Vitest, Testing Library |
+| Backend | FastAPI, Python 3.12, Pydantic Settings, Uvicorn |
+| Data | PostgreSQL, SQLAlchemy 2, Alembic, psycopg 3 |
+| Authentication | Argon2 password hashing, signed JWT, HttpOnly cookies, Bearer tokens |
+| AI | OpenAI Responses API or deterministic offline mock provider |
+| Delivery | Docker Compose, Vercel, Render, Neon |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    B["Browser"] --> R["React / TypeScript / Vite"]
-    R -->|"REST / JSON"| F["FastAPI"]
-    F -->|"SQLAlchemy + psycopg"| P[("PostgreSQL")]
-    F -. "Phase 4" .-> O["OpenAI or mock AI"]
+    U["Employee or administrator"] --> V["Vercel React SPA"]
+    V -->|"same-origin /api/v1 request"| W["Vercel external rewrite"]
+    W -->|"HTTPS + HttpOnly cookie"| R["Render FastAPI service"]
+    R -->|"SQLAlchemy + TLS"| N[("Neon PostgreSQL")]
+    R -->|"sanitized ticket + approved excerpts"| O["OpenAI Responses API"]
+    R -->|"AI_MODE=mock"| M["Deterministic offline provider"]
 ```
 
-- **Frontend:** React, TypeScript, Vite, React Router, and standard CSS.
-- **Backend:** Python 3.12, FastAPI, Pydantic settings, SQLAlchemy, and Alembic.
-- **Database:** PostgreSQL 17 in Docker Compose.
-- **Boundaries:** The frontend calls only FastAPI. Secrets, authorization, database
-  queries, and future OpenAI calls stay in the backend.
+The browser never receives `OPENAI_API_KEY` or database credentials. FastAPI rechecks
+authentication, roles, and ticket ownership on every request. See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/DATABASE.md`](docs/DATABASE.md) for the detailed data flow and relationship graph.
 
-The complete decisions, entity relationships, and task checklist are in
-[`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md).
+## Administrator ticket deletion
 
-## Prerequisites
+`DELETE /api/v1/admin/tickets/{ticket_id}` requires a valid administrator identity. It returns
+`401` without authentication, `403` for an employee, and `404` for a missing ticket. The route
+deletes the ticket inside a SQLAlchemy transaction and rolls back on database failure.
 
-The recommended setup uses Docker Desktop with Docker Compose v2 and Git.
+Ticket-owned comments, AI responses, response-source links, administrator AI reviews, and AI
+generation audits are removed. Shared users and knowledge articles remain. The UI exposes this
+action only inside the administrator ticket view and requires a modal confirmation that names
+the ticket number and title.
 
-For a non-Docker frontend workflow, install a Vite-compatible Node.js release and pnpm.
-For a non-Docker backend workflow, install Python 3.12 and PostgreSQL. Docker is simpler
-because it supplies all three application services with matching versions.
+## AI privacy and reliability
 
-## Start the complete application
+- `AI_MODE=mock` makes no network call and is suitable for local development or a no-cost demo.
+- `AI_MODE=openai` requires server-side `OPENAI_API_KEY` and `OPENAI_MODEL` at startup.
+- Production requires an explicit AI mode; it cannot silently fall back to mock mode.
+- Only ticket title/description and short active, administrator-approved knowledge excerpts are
+  eligible for the provider request.
+- Passwords, common keys/tokens, JWTs, connection strings, and private-key blocks are redacted.
+- The request uses strict JSON Schema output and disables provider storage.
+- Provider authentication, quota, rate-limit, timeout, transport, refusal, incomplete, invalid
+  output, and persistence failures are categorized without logging ticket bodies or secrets.
+- AI records are separate from human comments and cannot clear an administrator escalation.
 
-1. Create the local environment file:
+## Local setup
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+### Docker Compose
 
-2. In `.env`, replace the development password and `JWT_SECRET_KEY`. Keep `AI_MODE=mock`.
+1. Copy `.env.example` to `.env`.
+2. Replace the local database password and JWT placeholder. Keep `AI_MODE=mock` initially.
+3. Start the stack:
 
-3. Build and start the services:
+```powershell
+docker compose up --build
+```
 
-   ```powershell
-   docker compose up --build
-   ```
+4. Open `http://localhost:5173`; the API health endpoint is
+   `http://localhost:8000/api/v1/health`.
+5. Stop with `docker compose down`. Add `-v` only when intentionally deleting the local database.
 
-4. Open:
+The backend container waits for PostgreSQL, applies `alembic upgrade head`, then starts Uvicorn.
 
-   - Frontend: <http://localhost:5173>
-   - FastAPI documentation: <http://localhost:8000/docs>
-   - API liveness: <http://localhost:8000/api/v1/health>
-   - API/database readiness: <http://localhost:8000/api/v1/health/ready>
-
-5. Stop the services without deleting database data:
-
-   ```powershell
-   docker compose down
-   ```
-
-To delete the local database volume as well, use `docker compose down --volumes`. This is
-destructive and should only be used when the development data is no longer needed.
-
-## Run services without Docker
-
-### Backend
-
-From the repository root:
+### Without Docker
 
 ```powershell
 python -m venv backend/.venv
 backend/.venv/Scripts/Activate.ps1
-python -m pip install -r backend/requirements.txt
-$env:DATABASE_URL = "postgresql+psycopg://helpdesk:your-password@localhost:5432/helpdesk"
-python -m uvicorn app.main:app --app-dir backend --reload
+python -m pip install -r backend/requirements-dev.txt
+$env:DATABASE_URL = "postgresql+psycopg://helpdesk:local-password@localhost:5432/helpdesk"
+$env:JWT_SECRET_KEY = "generate-a-local-secret-of-at-least-32-characters"
+$env:AI_MODE = "mock"
+Set-Location backend
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload
 ```
 
-The liveness endpoint works as soon as FastAPI starts. The readiness endpoint requires a
-running PostgreSQL database with the configured credentials.
-
-### Frontend
+In another terminal:
 
 ```powershell
 Set-Location frontend
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-## Verification commands
+Create a local administrator through the normal account model:
 
 ```powershell
-# Backend tests
-python -m pytest backend/tests
+Set-Location backend
+python -m app.cli create-admin --email admin@example.com --name "Local Administrator"
+```
 
-# Frontend static checks and production build
-Set-Location frontend
+## Environment variables
+
+`.env` and `*.env.local` are ignored. `.env.example` contains placeholders only.
+
+| Variable | Purpose |
+|---|---|
+| `ENVIRONMENT` | `development`, `testing`, or `production` |
+| `DATABASE_URL` | PostgreSQL connection URL used by the app and Alembic |
+| `FRONTEND_URL` | Canonical frontend origin |
+| `CORS_ORIGINS` | JSON list of explicit browser origins |
+| `TRUSTED_HOSTS` | JSON host allow-list |
+| `JWT_SECRET_KEY` | JWT signing secret; production requires 48+ non-placeholder characters |
+| `AUTH_COOKIE_SECURE` | Must be `true` in production |
+| `AUTH_COOKIE_SAMESITE` | `lax`, `strict`, or `none`; the deployment uses `lax` |
+| `ALLOW_PUBLIC_REGISTRATION` | Disable for a fixed-account public demo |
+| `AI_MODE` | Explicitly `mock` or `openai` |
+| `OPENAI_API_KEY` | Backend-only provider credential |
+| `OPENAI_MODEL` | Responses API model used in live mode |
+| `AI_MAX_ATTEMPTS_PER_TICKET` | Per-ticket credit/abuse ceiling |
+| `AI_MAX_REQUESTS_PER_USER_PER_DAY` | Cross-ticket daily user ceiling |
+| `VITE_API_URL` | Optional public API URL override; leave unset on Vercel |
+| `VITE_PUBLIC_REGISTRATION` | Public UI flag; set `false` for the recruiter demo |
+
+All supported names and safe defaults are in [`.env.example`](.env.example).
+
+## Testing
+
+```powershell
+# backend/
+python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
+python -m alembic upgrade head --sql
+
+# frontend/
+pnpm test
 pnpm lint
 pnpm build
 
-# Compose interpolation and syntax
-Set-Location ..
-docker compose config
+# repository root
+docker compose config --quiet
 ```
 
-The `/api/v1/health` endpoint is a process liveness check. `/api/v1/health/ready` executes
-`SELECT 1`, so it verifies that FastAPI can actually reach PostgreSQL.
+Automated tests never make a paid OpenAI call. Live-mode tests replace the provider boundary.
 
-## Repository structure
+## Deployment
 
-```text
-.
-├── backend/
-│   ├── alembic/                 # Database migration environment
-│   ├── app/
-│   │   ├── api/                 # Versioned HTTP routes
-│   │   ├── core/                # Environment configuration
-│   │   ├── db/                  # SQLAlchemy base and sessions
-│   │   ├── models/              # Persistent entities (Phases 2–4)
-│   │   ├── repositories/        # Focused database queries
-│   │   ├── schemas/             # Pydantic request/response models
-│   │   ├── services/            # Business logic and AI integration
-│   │   └── main.py              # FastAPI application entry point
-│   ├── tests/
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/                 # Typed HTTP client
-│   │   ├── components/          # Shared UI
-│   │   ├── pages/               # Route-level screens
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── Dockerfile
-│   └── package.json
-├── docs/PROJECT_PLAN.md
-├── .env.example
-└── docker-compose.yml
+Selected architecture:
+
+- **Frontend:** Vercel Vite project with SPA fallback and `/api/v1` external rewrite
+- **Backend:** Render Python web service using [`render.yaml`](render.yaml)
+- **Database:** persistent Neon PostgreSQL over TLS; persistent paid Render PostgreSQL is an
+  alternative
+- **AI:** OpenAI API from FastAPI only, or explicit mock mode for a no-cost demo
+
+The exact account-console values, order of operations, migration strategy, verification checks,
+backup steps, and hostname substitution are in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Demo accounts and data
+
+Suggested intentionally public credentials for a portfolio deployment:
+
+| Role | Email | Suggested password |
+|---|---|---|
+| Employee | `demo.employee@example.com` | `DemoEmployee!2026` |
+| Administrator | `demo.admin@example.com` | `DemoAdministrator!2026` |
+
+Set `DEMO_EMPLOYEE_PASSWORD` and `DEMO_ADMIN_PASSWORD` to the selected values, then run this
+explicit command from `backend/` against the intended database:
+
+```powershell
+python -m app.cli seed-demo --reset
 ```
 
-## Security baseline
+The command only replaces tickets owned by the two exact demo accounts and the demo knowledge
+article. It never runs on startup. Seed content is clearly synthetic and covers a normal request,
+seeded AI response, administrator response, escalation, and resolution. Keep public registration
+off and use `AI_MODE=mock` for a zero-provider-cost demo, or retain the configured daily/per-ticket
+limits in live mode.
 
-- `.env` and local secret files are ignored by Git.
-- The future OpenAI key stays server-side; the frontend receives only API results.
-- CORS explicitly permits the local frontend origin rather than using a wildcard.
-- Database access is isolated behind API routes and repository functions.
-- Phase 2 will enforce JWT authentication and role/ownership rules in FastAPI.
-- Logs must never include passwords, access tokens, API keys, or authorization headers.
+## Security decisions
 
-## Development phases and suggested commits
+- Argon2 password hashes; no default administrator or universal password
+- Short-lived JWT with HttpOnly, Secure, SameSite cookie in production
+- Same-origin Vercel proxy design avoids browser cross-site cookie handling
+- Explicit CORS origins and trusted hosts; production debug/docs disabled
+- Request-size limit and standard security headers
+- Pydantic request models reject unexpected AI/review fields where sensitive
+- SQLAlchemy parameterization instead of string-built SQL
+- Ownership checks return non-enumerating `404` responses
+- Secrets are environment-only and provider failures are logged without request content
 
-1. Phase 1: `chore: scaffold full-stack help desk application`
-2. Phase 2: `feat: add user authentication and roles`
-3. Phase 3: `feat: implement ticket management`
-4. Phase 4: `feat: add AI ticket triage`
-5. Phase 5: `test: add authorization and ticket tests`
+See [`docs/SECURITY.md`](docs/SECURITY.md) for the audit and residual risks.
+
+## Known limitations
+
+- No password reset, email verification, MFA, refresh tokens, or token revocation list
+- No attachments, assignment, notifications, pagination, or full event-sourcing audit log
+- Login and registration do not yet use a distributed rate-limit store; Render/Vercel edge
+  controls should complement application limits for a heavily promoted public demo
+- The free Render service can cold-start, and startup migrations assume one free-tier instance
+- The Vercel rewrite contains the expected Render service hostname and must be updated if Render
+  assigns a suffixed hostname
+- Keyword knowledge retrieval is intentionally small-scale, not semantic/vector search
+- Deployment, browser smoke tests, screenshots, backups, and one real OpenAI request require the
+  owner's external accounts and credentials and are not claimed complete here
 
 ## Future improvements
 
-After the MVP is complete: attachments, password reset, email notifications, SLAs,
-knowledge-base retrieval, analytics, real-time updates, third-party messaging, and
-multi-tenant organizations. These are deliberately excluded from the initial scope.
+Add password recovery/MFA, Redis-backed rate limiting, assignment and queue pagination, an
+append-only workflow event log, notification delivery, semantic retrieval evaluation, and
+browser end-to-end coverage against preview deployments.
 
-## Screenshots
+## Portfolio summary
 
-Verified application screenshots will be added in Phase 5 after the interactive features
-are complete, so the README does not present placeholder screens as finished behavior.
-
+Developed a full-stack AI-assisted help desk platform using React, FastAPI, PostgreSQL, Docker,
+and the OpenAI Responses API. Implemented secure authentication, role-based authorization,
+ticket workflows, privacy-aware structured AI guidance, permanent administrator cleanup,
+database migrations, automated testing, synthetic demo restoration, and repeatable Vercel,
+Render, and hosted PostgreSQL deployment configuration.

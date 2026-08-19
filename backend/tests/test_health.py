@@ -18,4 +18,3 @@ def test_service_root_points_to_docs_and_health() -> None:
     assert response.status_code == 200
     assert response.json()["docs"] == "/docs"
     assert response.json()["health"] == "/api/v1/health"
-

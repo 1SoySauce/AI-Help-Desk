@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,7 +18,7 @@ def health_check() -> HealthResponse:
 
 
 @router.get("/health/ready", response_model=HealthResponse)
-def readiness_check(db: Session = Depends(get_db)) -> HealthResponse:
+def readiness_check(db: Annotated[Session, Depends(get_db)]) -> HealthResponse:
     """Readiness check: confirms that the API can reach PostgreSQL."""
     try:
         db.execute(text("SELECT 1"))
@@ -26,4 +28,3 @@ def readiness_check(db: Session = Depends(get_db)) -> HealthResponse:
             detail="Database is unavailable",
         ) from exc
     return HealthResponse(status="ok", service="api-and-database")
-

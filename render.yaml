@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: ai-help-desk-agent-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: sh scripts/start.sh
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUSTED_HOSTS
+        value: '["*.onrender.com"]'
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAMESITE
+        value: lax
+      - key: ALLOW_PUBLIC_REGISTRATION
+        value: "false"
+      - key: AI_MODE
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: AI_REQUEST_TIMEOUT_SECONDS
+        value: "20"
+      - key: AI_MAX_ATTEMPTS_PER_TICKET
+        value: "3"
+      - key: AI_REQUEST_COOLDOWN_SECONDS
+        value: "30"
+      - key: AI_MAX_REQUESTS_PER_USER_PER_DAY
+        value: "10"
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "5"
+      - key: DATABASE_POOL_RECYCLE_SECONDS
+        value: "300"
+      - key: MAX_REQUEST_BODY_BYTES
+        value: "1048576"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"

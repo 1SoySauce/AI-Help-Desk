@@ -1,156 +1,86 @@
-# AI Help Desk Agent — Implementation Plan
+# AI Help Desk Agent — completion checklist
 
-## MVP architecture
+## Completed application scope
 
-The MVP uses a React single-page application, a REST API built with FastAPI, and a
-PostgreSQL database. The browser never talks directly to PostgreSQL or OpenAI. The API
-owns authentication, authorization, business rules, persistence, and AI calls.
+### Foundation and ticket workflow
 
-```mermaid
-flowchart LR
-    U["User or support agent"] --> F["React + TypeScript SPA"]
-    F -->|"JSON over HTTPS + JWT"| A["FastAPI REST API"]
-    A -->|"SQLAlchemy"| D[("PostgreSQL")]
-    A -->|"Server-side API call"| O["OpenAI API"]
-    A -->|"No key or mock mode"| M["Deterministic mock AI"]
-```
+- [x] React/TypeScript/Vite frontend and FastAPI backend
+- [x] PostgreSQL, SQLAlchemy models, Alembic migrations, and Docker Compose
+- [x] Employee registration/authentication and CLI-only administrator creation
+- [x] HttpOnly JWT cookie plus Bearer-token support
+- [x] Owner-scoped employee tickets, edits, comments, and protected routes
+- [x] Administrator queue, workflow updates, comments, closure, escalation, and AI reviews
 
-## Major technical decisions
+### AI assistance
 
-1. **Synchronous SQLAlchemy 2.x:** Easier to understand and debug for an MVP. FastAPI
-   runs synchronous endpoint functions in a thread pool. Async database access can be
-   evaluated later only if measured usage demonstrates a need.
-2. **REST API under `/api/v1`:** Versioning gives future breaking changes a migration path.
-3. **JWT access tokens:** Appropriate for the separate React client. Phase 2 will keep
-   authorization rules in the API, not merely in visible UI controls.
-4. **Argon2 password hashing through `pwdlib`:** A modern password-hashing default.
-   Passwords will never be stored or logged in plain text.
-5. **Assignment fields on `Ticket`:** One ticket has zero or one current assignee, so a
-   separate assignment table would add complexity before assignment history is needed.
-6. **Separate `AIAnalysis` entity:** Keeps the AI response, confidence, and safe reasoning
-   together and permits regeneration without bloating the primary ticket row.
-7. **One comments table with `is_internal`:** API authorization will prevent end users
-   from receiving internal comments.
-8. **Mock-first AI integration:** `AI_MODE=mock` makes demos and tests deterministic and
-   keeps the project runnable without a paid API key.
-9. **Liveness and readiness endpoints:** `/health` proves the process is running;
-   `/health/ready` also verifies PostgreSQL connectivity.
-10. **Phase-oriented modules, not generic abstractions:** Routes, schemas, services,
-    repositories, and models have clear jobs without a heavyweight framework layer.
+- [x] Explicit deterministic `mock` and live `openai` modes
+- [x] Production startup rejection for an implicit mode or incomplete live configuration
+- [x] OpenAI Responses API strict structured output with `store: false`
+- [x] Ticket/knowledge sanitization and common secret redaction
+- [x] Approved knowledge articles and persisted response-source links
+- [x] Categorized provider and persistence failures without mock fallback
+- [x] Atomic in-progress reservation, cooldown, per-ticket attempt limit, and stale recovery
+- [x] Cross-ticket per-user daily AI request limit
+- [x] Deterministic escalation and preservation of administrator escalation
+- [x] Separate AI responses, reviews, and safe generation audit metadata
 
-## Main database entities and relationships
+### Secure administrator deletion
 
-```mermaid
-erDiagram
-    USER ||--o{ TICKET : creates
-    USER o|--o{ TICKET : "is assigned"
-    USER ||--o{ TICKET_COMMENT : writes
-    TICKET ||--o{ TICKET_COMMENT : contains
-    TICKET ||--o| AI_ANALYSIS : has
+- [x] `DELETE /api/v1/admin/tickets/{ticket_id}`
+- [x] Authentication and administrator dependency
+- [x] Expected `401`, `403`, and `404` behavior
+- [x] Transaction commit and rollback on SQLAlchemy failure
+- [x] Cascade cleanup of comments, responses, sources, reviews, and generation audits
+- [x] Preservation of shared users and knowledge articles
+- [x] Administrator-only danger zone and explicit accessible confirmation
+- [x] Busy/error/success behavior and safe queue redirect
+- [x] Backend relationship/rollback tests and frontend component/client tests
 
-    USER {
-        uuid id PK
-        string email UK
-        string password_hash
-        enum role
-        boolean is_active
-        datetime created_at
-    }
-    TICKET {
-        uuid id PK
-        string ticket_number UK
-        uuid creator_id FK
-        uuid assigned_agent_id FK
-        string title
-        text description
-        string ai_summary
-        enum category
-        enum priority
-        enum status
-        datetime created_at
-        datetime updated_at
-        datetime resolved_at
-    }
-    TICKET_COMMENT {
-        uuid id PK
-        uuid ticket_id FK
-        uuid author_id FK
-        text body
-        boolean is_internal
-        datetime created_at
-    }
-    AI_ANALYSIS {
-        uuid id PK
-        uuid ticket_id FK
-        string summary
-        enum recommended_category
-        enum recommended_priority
-        json troubleshooting_steps
-        float confidence_score
-        boolean requires_human_support
-        string reasoning_summary
-        datetime created_at
-    }
-```
+### Production readiness
 
-## Phase checklist
+- [x] Validated development/testing/production configuration
+- [x] Strong non-placeholder production JWT secret validation
+- [x] Secure/SameSite cookie configuration and same-origin proxy design
+- [x] Explicit CORS origins, trusted hosts, security headers, request-size limit, debug/docs off
+- [x] Hosted PostgreSQL URL normalization, TLS compatibility, and bounded pooling
+- [x] Render Blueprint and free-tier-safe migration/start script
+- [x] Vercel SPA fallback, external API rewrite, public-registration flag, and response headers
+- [x] Health/readiness endpoints
+- [x] Runtime/dev dependency separation
+- [x] Synthetic demo seed/restore with normal authentication and fake content
+- [x] Portfolio README, architecture, API, database, deployment, and security documentation
 
-### Phase 1 — Planning and foundation
+### Verification completed locally
 
-- [x] Inspect the starting workspace.
-- [x] Record architecture and technical decisions.
-- [x] Define entities and relationships.
-- [x] Scaffold FastAPI, SQLAlchemy, Alembic, and tests.
-- [x] Scaffold React, TypeScript, Vite, Router, API client, and page routes.
-- [x] Configure PostgreSQL and services with Docker Compose.
-- [x] Add environment examples, health endpoints, and setup documentation.
-- [ ] Start all three containers together (requires Docker on the host).
+- [x] 84 backend tests
+- [x] 5 frontend tests
+- [x] TypeScript project check
+- [x] ESLint
+- [x] Ruff lint and format check
+- [x] Vite production build
+- [x] PostgreSQL Alembic SQL chain generation
+- [x] Secret-pattern scan of tracked files and Git history
 
-### Phase 2 — Authentication and database
+## Owner/external completion steps
 
-- [ ] Create the first Alembic migration and `User` model.
-- [ ] Add role and active-state fields.
-- [ ] Implement registration and unique-email validation.
-- [ ] Hash passwords and verify password security.
-- [ ] Implement login and short-lived JWT access tokens.
-- [ ] Add authentication and role dependencies to protected routes.
-- [ ] Connect the React authentication flow.
-- [ ] Add an explicit CLI command to create a support agent.
-- [ ] Test registration, login, invalid login, and protected endpoints.
+- [ ] Push the reviewed repository to GitHub
+- [ ] Create the Vercel project and record its generated URL
+- [ ] Create persistent Neon PostgreSQL (or paid persistent Render PostgreSQL)
+- [ ] Create the Render service/Blueprint and supply secret environment values
+- [ ] Update the Vercel rewrite if Render assigns a suffixed hostname
+- [ ] Apply migrations to the hosted database through the documented deploy command
+- [ ] Run the optional demo seed command from a Render shell
+- [ ] Complete the deployed authentication, direct-route, deletion, and health smoke tests
+- [ ] If live AI is enabled, perform one controlled real request and inspect provider usage
+- [ ] Capture final screenshots and replace README live/repository placeholders
+- [ ] Configure provider backups and test a restore into a separate database/branch
 
-### Phase 3 — Ticket management
+## Deliberately deferred improvements
 
-- [ ] Add ticket and comment models plus migrations.
-- [ ] Implement ticket creation, list, detail, and update endpoints.
-- [ ] Enforce owner-only access for users and all-ticket access for agents.
-- [ ] Add assignment, filtering, comments, and status transitions.
-- [ ] Prevent users from receiving internal comments.
-- [ ] Connect user and agent React pages.
-- [ ] Test ticket ownership and agent capabilities.
-
-### Phase 4 — AI triage
-
-- [ ] Define and validate the structured Pydantic AI response.
-- [ ] Implement deterministic mock analysis.
-- [ ] Add the server-side OpenAI client and model configuration.
-- [ ] Handle missing keys, invalid output, timeouts, and API failures.
-- [ ] Add pre-submission troubleshooting review and explicit submission action.
-- [ ] Persist analysis with the submitted ticket.
-- [ ] Label generated content and keep human support available.
-- [ ] Test validation and fallback behavior.
-
-### Phase 5 — Testing and presentation
-
-- [ ] Complete backend integration and authorization tests.
-- [ ] Add frontend loading, empty, and error states.
-- [ ] Add demo seed data and repeatable demo instructions.
-- [ ] Add verified screenshots to the README.
-- [ ] Document future improvements and interview talking points.
-
-## Intentionally deferred
-
-Email notifications, attachments, password-reset email, real-time chat, third-party chat
-integrations, knowledge-base retrieval, SLAs, advanced analytics, multi-tenancy,
-Kubernetes, and mobile apps remain future work. They are valuable, but would obscure the
-MVP's core authentication, authorization, workflow, and AI-triage lessons.
-
+- Password recovery, email verification, MFA, refresh tokens, and revocation
+- Distributed login/registration rate limiting
+- Ticket assignment, pagination, search/filtering, notifications, and SLAs
+- Append-only workflow event history
+- Attachments with safe scanning/storage
+- Semantic/vector retrieval and aggregate AI quality analytics
+- Hosted browser end-to-end and accessibility automation
