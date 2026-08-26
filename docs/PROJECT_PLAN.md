@@ -43,17 +43,17 @@
 - [x] Secure/SameSite cookie configuration and same-origin proxy design
 - [x] Explicit CORS origins, trusted hosts, security headers, request-size limit, debug/docs off
 - [x] Hosted PostgreSQL URL normalization, TLS compatibility, and bounded pooling
-- [x] Render Blueprint and free-tier-safe migration/start script
+- [x] Render Blueprint and free-tier-safe migration/account-sync/start script
 - [x] Vercel SPA fallback, external API rewrite, public-registration flag, and response headers
 - [x] Health/readiness endpoints
 - [x] Runtime/dev dependency separation
-- [x] Synthetic demo seed/restore with normal authentication and fake content
+- [x] Idempotent reserved demo-account sync plus deliberate synthetic demo-data restore
 - [x] Portfolio README, architecture, API, database, deployment, and security documentation
 
 ### Verification completed locally
 
-- [x] 84 backend tests
-- [x] 5 frontend tests
+- [x] Backend test suite
+- [x] Frontend test suite
 - [x] TypeScript project check
 - [x] ESLint
 - [x] Ruff lint and format check
@@ -66,12 +66,12 @@
 - [ ] Push the reviewed repository to GitHub
 - [ ] Create the Vercel project and record its generated URL
 - [ ] Create persistent Neon PostgreSQL (or paid persistent Render PostgreSQL)
-- [ ] Create the Render service/Blueprint and supply secret environment values
+- [ ] Create the Render service/Blueprint and supply the documented environment values
 - [ ] Update the Vercel rewrite if Render assigns a suffixed hostname
-- [ ] Apply migrations to the hosted database through the documented deploy command
-- [ ] Run the optional demo seed command from a Render shell
+- [ ] Deploy Render and confirm the fail-closed migration/account bootstrap succeeds
+- [ ] Optionally restore the full synthetic demo dataset from a trusted local environment
 - [ ] Complete the deployed authentication, direct-route, deletion, and health smoke tests
-- [ ] If live AI is enabled, perform one controlled real request and inspect provider usage
+- [ ] Perform one controlled real OpenAI request and inspect provider usage
 - [ ] Capture final screenshots and replace README live/repository placeholders
 - [ ] Configure provider backups and test a restore into a separate database/branch
 

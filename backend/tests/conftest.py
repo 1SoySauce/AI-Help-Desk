@@ -12,6 +12,9 @@ os.environ["JWT_SECRET_KEY"] = (
     "test-only-jwt-secret-that-is-not-used-outside-the-test-suite"
 )
 os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
+os.environ["ENVIRONMENT"] = "testing"
+os.environ["DEBUG"] = "false"
+os.environ["AI_MODE"] = "mock"
 os.environ["AUTH_COOKIE_SECURE"] = "false"
 
 from app.core.security import hash_password

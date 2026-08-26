@@ -49,7 +49,9 @@ alembic history
 ```
 
 `alembic/env.py` reads the same validated `DATABASE_URL` as the application. Production never
-calls `create_all`, drops tables, or seeds automatically.
+calls `create_all` or drops tables. On the Render free-plan service, `scripts/start.sh` runs
+`alembic upgrade head` before any account synchronization or API startup. A migration failure
+aborts the remaining startup sequence.
 
 ## Hosted PostgreSQL
 
@@ -60,14 +62,28 @@ calls `create_all`, drops tables, or seeds automatically.
   by default. All are environment-configurable within validated bounds.
 - Alembic uses a `NullPool` for migration connections.
 
-## Backup and demo restoration
+## Demo accounts, backup, and restoration
+
+After migrations, the production start script runs this idempotent, accounts-only operation:
+
+```text
+python -m app.cli sync-demo-accounts
+```
+
+It creates or updates the two reserved demo identities by exact email, using passwords supplied
+through Render's environment. It does not delete tickets, seed articles, create duplicate users,
+or alter unrelated accounts. The two addresses are reserved for synthetic use and must not be
+assigned to real users. Fixed startup messages confirm migration and account-sync success without
+printing environment values.
 
 Use provider backups/branches plus encrypted `pg_dump` exports. Test restores in a separate
-database. The demo seed command is intentionally narrow and is not a backup substitute:
+database. The full demo-data command remains intentionally narrow and is not a backup substitute:
 
 ```text
 python -m app.cli seed-demo --reset
 ```
 
-It replaces only records owned by the two exact synthetic demo users and the demo knowledge
-article. It does not touch other users' tickets and never runs at startup.
+Run that reset only as a deliberate operation from a trusted local environment connected to the
+intended database. It replaces only records owned by the two exact synthetic demo users and the
+demo knowledge article, does not touch other users or their tickets, and never runs automatically
+during deployment.

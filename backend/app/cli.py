@@ -1,15 +1,16 @@
 import argparse
 import os
+import sys
 from getpass import getpass
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models.enums import UserRole
 from app.models.user import User
 from app.repositories.users import get_user_by_email
-from app.services.demo_seed import seed_demo_data
+from app.services.demo_seed import seed_demo_data, sync_demo_accounts
 
 
 def create_administrator(email: str, full_name: str) -> int:
@@ -45,6 +46,47 @@ def create_administrator(email: str, full_name: str) -> int:
     return 0
 
 
+def _demo_passwords_from_environment() -> tuple[str, str] | None:
+    employee_password = os.environ.get("DEMO_EMPLOYEE_PASSWORD", "")
+    administrator_password = os.environ.get("DEMO_ADMIN_PASSWORD", "")
+    if not employee_password or not administrator_password:
+        print(
+            "DEMO_EMPLOYEE_PASSWORD and DEMO_ADMIN_PASSWORD are required.",
+            file=sys.stderr,
+        )
+        return None
+    return employee_password, administrator_password
+
+
+def synchronize_demo_accounts() -> int:
+    passwords = _demo_passwords_from_environment()
+    if passwords is None:
+        return 1
+    employee_password, administrator_password = passwords
+    try:
+        with SessionLocal() as db:
+            sync_demo_accounts(
+                db,
+                employee_password=employee_password,
+                administrator_password=administrator_password,
+            )
+    except ValueError:
+        print(
+            "Demo account configuration is invalid; passwords must be between "
+            "12 and 128 characters.",
+            file=sys.stderr,
+        )
+        return 1
+    except (SQLAlchemyError, RuntimeError):
+        print(
+            "Demo account synchronization failed; no account changes were committed.",
+            file=sys.stderr,
+        )
+        return 1
+    print("[bootstrap] Demo accounts synchronized successfully.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="AI Help Desk administration commands")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -61,18 +103,21 @@ def main() -> int:
         action="store_true",
         help="Replace existing data owned by the two dedicated demo accounts",
     )
+    subparsers.add_parser(
+        "sync-demo-accounts",
+        description="Create or update the two reserved demo accounts only",
+    )
     args = parser.parse_args()
 
     if args.command == "create-admin":
         return create_administrator(args.email, args.name)
+    if args.command == "sync-demo-accounts":
+        return synchronize_demo_accounts()
     if args.command == "seed-demo":
-        employee_password = os.environ.get("DEMO_EMPLOYEE_PASSWORD", "")
-        administrator_password = os.environ.get("DEMO_ADMIN_PASSWORD", "")
-        if not employee_password or not administrator_password:
-            print(
-                "Set DEMO_EMPLOYEE_PASSWORD and DEMO_ADMIN_PASSWORD before seeding demo data."
-            )
+        passwords = _demo_passwords_from_environment()
+        if passwords is None:
             return 1
+        employee_password, administrator_password = passwords
         try:
             with SessionLocal() as db:
                 count = seed_demo_data(
@@ -81,8 +126,18 @@ def main() -> int:
                     administrator_password=administrator_password,
                     reset=args.reset,
                 )
-        except ValueError as exc:
-            print(str(exc))
+        except ValueError:
+            print(
+                "Demo data restoration was rejected; verify the demo password "
+                "configuration and reset option.",
+                file=sys.stderr,
+            )
+            return 1
+        except (SQLAlchemyError, RuntimeError):
+            print(
+                "Demo data restoration failed; no secret values were logged.",
+                file=sys.stderr,
+            )
             return 1
         print(f"Synthetic demo restored with {count} representative tickets.")
         return 0

@@ -25,6 +25,18 @@ from app.models.user import User
 
 DEMO_EMPLOYEE_EMAIL = "demo.employee@example.com"
 DEMO_ADMIN_EMAIL = "demo.admin@example.com"
+DEMO_PASSWORD_MIN_LENGTH = 12
+DEMO_PASSWORD_MAX_LENGTH = 128
+
+
+def _validate_demo_passwords(
+    *, employee_password: str, administrator_password: str
+) -> None:
+    if not all(
+        DEMO_PASSWORD_MIN_LENGTH <= len(password) <= DEMO_PASSWORD_MAX_LENGTH
+        for password in (employee_password, administrator_password)
+    ):
+        raise ValueError("Demo passwords must be between 12 and 128 characters")
 
 
 def _upsert_user(
@@ -47,17 +59,16 @@ def _upsert_user(
     return user
 
 
-def seed_demo_data(
+def _sync_demo_accounts(
     db: Session,
     *,
     employee_password: str,
     administrator_password: str,
-    reset: bool = False,
-) -> int:
-    """Create or restore synthetic portfolio data through normal account records."""
-    if len(employee_password) < 12 or len(administrator_password) < 12:
-        raise ValueError("Demo passwords must be at least 12 characters")
-
+) -> tuple[User, User]:
+    _validate_demo_passwords(
+        employee_password=employee_password,
+        administrator_password=administrator_password,
+    )
     employee = _upsert_user(
         db,
         email=DEMO_EMPLOYEE_EMAIL,
@@ -71,6 +82,41 @@ def seed_demo_data(
         full_name="Demo Administrator",
         password=administrator_password,
         role=UserRole.ADMINISTRATOR,
+    )
+    return employee, administrator
+
+
+def sync_demo_accounts(
+    db: Session,
+    *,
+    employee_password: str,
+    administrator_password: str,
+) -> None:
+    """Create or update only the two reserved demo account rows."""
+    try:
+        _sync_demo_accounts(
+            db,
+            employee_password=employee_password,
+            administrator_password=administrator_password,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def seed_demo_data(
+    db: Session,
+    *,
+    employee_password: str,
+    administrator_password: str,
+    reset: bool = False,
+) -> int:
+    """Create or restore synthetic portfolio data through normal account records."""
+    employee, administrator = _sync_demo_accounts(
+        db,
+        employee_password=employee_password,
+        administrator_password=administrator_password,
     )
     demo_user_ids = (employee.id, administrator.id)
     existing_tickets = list(

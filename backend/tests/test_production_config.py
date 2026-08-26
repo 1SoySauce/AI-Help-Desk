@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -30,12 +32,20 @@ def _production_values() -> dict[str, object]:
     }
 
 
-def test_hosted_postgresql_urls_are_normalized_for_psycopg() -> None:
+@pytest.mark.parametrize("scheme", ["postgres", "postgresql"])
+def test_neon_postgresql_urls_preserve_required_ssl_when_normalized(
+    scheme: str,
+) -> None:
+    database_password = secrets.token_urlsafe(18)
     settings = _settings(
-        database_url="postgres://user:password@host/database?sslmode=require"
+        database_url=(
+            f"{scheme}://test_user:{database_password}@ep-test.neon.tech/"
+            "test_database?sslmode=require"
+        )
     )
     assert settings.database_url == (
-        "postgresql+psycopg://user:password@host/database?sslmode=require"
+        f"postgresql+psycopg://test_user:{database_password}@ep-test.neon.tech/"
+        "test_database?sslmode=require"
     )
 
 
@@ -69,7 +79,10 @@ def test_unsafe_production_configuration_fails_startup_validation(
     assert expected.lower() in str(error.value).lower()
 
 
-def test_production_requires_an_explicit_ai_mode() -> None:
+def test_production_requires_an_explicit_ai_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AI_MODE", raising=False)
     values = _production_values()
     values.pop("ai_mode")
     with pytest.raises(ValidationError) as error:

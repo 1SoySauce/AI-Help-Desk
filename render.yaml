@@ -35,10 +35,14 @@ services:
       - key: ALLOW_PUBLIC_REGISTRATION
         value: "false"
       - key: AI_MODE
-        sync: false
+        value: openai
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_MODEL
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_EMPLOYEE_PASSWORD
         sync: false
       - key: AI_REQUEST_TIMEOUT_SECONDS
         value: "20"

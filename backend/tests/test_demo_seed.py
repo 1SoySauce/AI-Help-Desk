@@ -1,3 +1,5 @@
+import secrets
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,9 @@ from app.services.demo_seed import (
     seed_demo_data,
 )
 
+EMPLOYEE_PASSWORD = secrets.token_urlsafe(24)
+ADMINISTRATOR_PASSWORD = secrets.token_urlsafe(24)
+
 
 def _count(db: Session, model: type[object]) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
@@ -22,8 +27,8 @@ def test_demo_seed_is_synthetic_representative_and_repeatably_reset(
     assert (
         seed_demo_data(
             db_session,
-            employee_password="DemoEmployee!2026",
-            administrator_password="DemoAdministrator!2026",
+            employee_password=EMPLOYEE_PASSWORD,
+            administrator_password=ADMINISTRATOR_PASSWORD,
         )
         == 5
     )
@@ -38,8 +43,8 @@ def test_demo_seed_is_synthetic_representative_and_repeatably_reset(
         select(User).where(User.email == DEMO_ADMIN_EMAIL)
     )
     assert employee is not None and administrator is not None
-    assert verify_password("DemoEmployee!2026", employee.password_hash)
-    assert verify_password("DemoAdministrator!2026", administrator.password_hash)
+    assert verify_password(EMPLOYEE_PASSWORD, employee.password_hash)
+    assert verify_password(ADMINISTRATOR_PASSWORD, administrator.password_hash)
 
     tickets = list(db_session.scalars(select(Ticket)).all())
     assert {ticket.status.value for ticket in tickets} >= {
@@ -56,8 +61,8 @@ def test_demo_seed_is_synthetic_representative_and_repeatably_reset(
     assert (
         seed_demo_data(
             db_session,
-            employee_password="DemoEmployee!2026",
-            administrator_password="DemoAdministrator!2026",
+            employee_password=EMPLOYEE_PASSWORD,
+            administrator_password=ADMINISTRATOR_PASSWORD,
             reset=True,
         )
         == 5

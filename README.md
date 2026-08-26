@@ -30,8 +30,8 @@ the authorization boundary.
 - PostgreSQL, SQLAlchemy relationships, Alembic migrations, conservative connection pooling
 - React/TypeScript/Vite frontend with responsive loading, empty, error, and offline states
 - Repeatable Docker development, Vercel frontend, Render backend, and Neon PostgreSQL setup
-- Synthetic demo accounts/data restored only through an explicit CLI command
-- 84 backend tests and 5 frontend tests at the final local verification point
+- Idempotent production bootstrap for reserved demo accounts plus an explicit synthetic-data reset
+- Backend and frontend automated tests covering security, database, AI, and UI behavior
 
 ## Screenshots
 
@@ -161,6 +161,8 @@ python -m app.cli create-admin --email admin@example.com --name "Local Administr
 | `AI_MODE` | Explicitly `mock` or `openai` |
 | `OPENAI_API_KEY` | Backend-only provider credential |
 | `OPENAI_MODEL` | Responses API model used in live mode |
+| `DEMO_EMPLOYEE_PASSWORD` | Environment-only password for the reserved demo employee |
+| `DEMO_ADMIN_PASSWORD` | Environment-only password for the reserved demo administrator |
 | `AI_MAX_ATTEMPTS_PER_TICKET` | Per-ticket credit/abuse ceiling |
 | `AI_MAX_REQUESTS_PER_USER_PER_DAY` | Cross-ticket daily user ceiling |
 | `VITE_API_URL` | Optional public API URL override; leave unset on Vercel |
@@ -196,7 +198,7 @@ Selected architecture:
 - **Backend:** Render Python web service using [`render.yaml`](render.yaml)
 - **Database:** persistent Neon PostgreSQL over TLS; persistent paid Render PostgreSQL is an
   alternative
-- **AI:** OpenAI API from FastAPI only, or explicit mock mode for a no-cost demo
+- **AI:** OpenAI API from FastAPI only, with `AI_MODE=openai` in production
 
 The exact account-console values, order of operations, migration strategy, verification checks,
 backup steps, and hostname substitution are in
@@ -204,25 +206,36 @@ backup steps, and hostname substitution are in
 
 ## Demo accounts and data
 
-Suggested intentionally public credentials for a portfolio deployment:
+The production deployment reserves two synthetic identities:
 
-| Role | Email | Suggested password |
-|---|---|---|
-| Employee | `demo.employee@example.com` | `DemoEmployee!2026` |
-| Administrator | `demo.admin@example.com` | `DemoAdministrator!2026` |
+| Role | Email |
+|---|---|
+| Employee | `demo.employee@example.com` |
+| Administrator | `demo.admin@example.com` |
 
-Set `DEMO_EMPLOYEE_PASSWORD` and `DEMO_ADMIN_PASSWORD` to the selected values, then run this
-explicit command from `backend/` against the intended database:
+Enter `DEMO_EMPLOYEE_PASSWORD` and `DEMO_ADMIN_PASSWORD` only in Render's Environment page. On
+every production start, `scripts/start.sh` applies all pending migrations and then runs the
+idempotent account-only command:
+
+```text
+python -m app.cli sync-demo-accounts
+```
+
+This sync creates or updates only those two reserved accounts, including their roles, active state,
+and password hashes. It does not create duplicates, delete tickets, seed sample data, or alter any
+other user. Do not assign the reserved email addresses to real users. Startup logs report fixed
+migration and account-sync status messages without displaying environment values.
+
+The larger synthetic dataset remains an optional, deliberate reset. From a trusted local
+environment with the intended database and demo password variables configured, run this from
+`backend/`:
 
 ```powershell
 python -m app.cli seed-demo --reset
 ```
 
-The command only replaces tickets owned by the two exact demo accounts and the demo knowledge
-article. It never runs on startup. Seed content is clearly synthetic and covers a normal request,
-seeded AI response, administrator response, escalation, and resolution. Keep public registration
-off and use `AI_MODE=mock` for a zero-provider-cost demo, or retain the configured daily/per-ticket
-limits in live mode.
+That command replaces only the reserved demo accounts' tickets and the demo knowledge article.
+It is not part of routine deployment and does not require Render Shell access.
 
 ## Security decisions
 
@@ -244,7 +257,7 @@ See [`docs/SECURITY.md`](docs/SECURITY.md) for the audit and residual risks.
 - No attachments, assignment, notifications, pagination, or full event-sourcing audit log
 - Login and registration do not yet use a distributed rate-limit store; Render/Vercel edge
   controls should complement application limits for a heavily promoted public demo
-- The free Render service can cold-start, and startup migrations assume one free-tier instance
+- The free Render service can cold-start, and its migration/account bootstrap assumes one instance
 - The Vercel rewrite contains the expected Render service hostname and must be updated if Render
   assigns a suffixed hostname
 - Keyword knowledge retrieval is intentionally small-scale, not semantic/vector search
