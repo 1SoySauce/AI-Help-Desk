@@ -43,7 +43,7 @@
 - [x] Secure/SameSite cookie configuration and same-origin proxy design
 - [x] Explicit CORS origins, trusted hosts, security headers, request-size limit, debug/docs off
 - [x] Hosted PostgreSQL URL normalization, TLS compatibility, and bounded pooling
-- [x] Render Blueprint and free-tier-safe migration/account-sync/start script
+- [x] CI-gated migration credential isolation plus free-tier-safe account-sync/start script
 - [x] Vercel SPA fallback, external API rewrite, public-registration flag, and response headers
 - [x] Health/readiness endpoints
 - [x] Runtime/dev dependency separation
@@ -68,7 +68,7 @@
 - [ ] Create persistent Neon PostgreSQL (or paid persistent Render PostgreSQL)
 - [ ] Create the Render service/Blueprint and supply the documented environment values
 - [ ] Update the Vercel rewrite if Render assigns a suffixed hostname
-- [ ] Deploy Render and confirm the fail-closed migration/account bootstrap succeeds
+- [ ] Deploy through the CI migration gate and confirm Render's fail-closed account sync succeeds
 - [ ] Optionally restore the full synthetic demo dataset from a trusted local environment
 - [ ] Complete the deployed authentication, direct-route, deletion, and health smoke tests
 - [ ] Perform one controlled real OpenAI request and inspect provider usage

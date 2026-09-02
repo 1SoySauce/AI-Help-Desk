@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.database_urls import (
+    normalize_database_url,
+    validate_production_database_url,
+)
+
 
 class AIMode(str, Enum):
     MOCK = "mock"
@@ -52,11 +57,7 @@ class Settings(BaseSettings):
     def normalize_postgresql_url(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        if value.startswith("postgres://"):
-            return "postgresql+psycopg://" + value.removeprefix("postgres://")
-        if value.startswith("postgresql://"):
-            return "postgresql+psycopg://" + value.removeprefix("postgresql://")
-        return value
+        return normalize_database_url(value)
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
@@ -70,6 +71,9 @@ class Settings(BaseSettings):
                 "AUTH_COOKIE_SECURE must be true when AUTH_COOKIE_SAMESITE=none"
             )
         if self.environment == "production":
+            self.database_url = validate_production_database_url(
+                self.database_url, "DATABASE_URL"
+            )
             secret = self.jwt_secret_key.get_secret_value()
             if len(secret) < 48 or any(
                 marker in secret.lower()

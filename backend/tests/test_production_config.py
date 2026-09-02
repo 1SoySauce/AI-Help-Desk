@@ -22,7 +22,7 @@ def _settings(**overrides: object) -> Settings:
 def _production_values() -> dict[str, object]:
     return {
         "environment": "production",
-        "database_url": "postgresql://user:password@database.example/helpdesk?sslmode=require",
+        "database_url": "postgresql://app_user:password@database.example/helpdesk?sslmode=require",
         "jwt_secret_key": "9bP4vK7sN2xQ8mR5tY1cD6fH3jL0wA7eS4uI9oZ2gV8nM5qT",
         "frontend_url": "https://ai-help-desk.example.vercel.app",
         "cors_origins": ["https://ai-help-desk.example.vercel.app"],
@@ -88,6 +88,33 @@ def test_production_requires_an_explicit_ai_mode(
     with pytest.raises(ValidationError) as error:
         Settings(_env_file=None, **values)
     assert "AI_MODE" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (
+            "sqlite+pysqlite:///migration.db",
+            "PostgreSQL",
+        ),
+        (
+            "postgresql://app_user:password@database.example/helpdesk",
+            "TLS",
+        ),
+        (
+            "postgresql://app_user:password@database.example/?sslmode=require",
+            "name a database",
+        ),
+    ],
+)
+def test_production_rejects_unsafe_application_connections(
+    value: str, expected: str
+) -> None:
+    values = _production_values()
+    values["database_url"] = value
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, **values)
+    assert expected.lower() in str(error.value).lower()
 
 
 def test_valid_production_configuration_is_accepted() -> None:

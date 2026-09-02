@@ -18,9 +18,13 @@ flowchart TB
 - React owns presentation and convenience route guards, never authorization.
 - FastAPI is the security boundary. Dependencies validate JWT identity and administrator role;
   employee ticket reads compare `creator_id` and return non-enumerating `404` responses.
-- SQLAlchemy creates one shared engine and one session per request. Hosted PostgreSQL connections
-  use pre-ping, bounded pools, and the TLS parameters in `DATABASE_URL`.
-- Alembic is the only production schema-change path.
+- SQLAlchemy creates one shared application engine and one session per request. Hosted PostgreSQL
+  connections use pre-ping, bounded pools, TLS, and the restricted role in `DATABASE_URL`.
+- Alembic is the only production schema-change path. A GitHub production environment supplies its
+  isolated owner credential in `MIGRATION_DATABASE_URL`, runs migrations, and triggers Render only
+  after success. The Render web process never receives that credential. Its application role has
+  data access but no schema creation, database creation, role creation, replication, superuser, or
+  row-security bypass privileges.
 
 ## Authentication flow
 

@@ -14,8 +14,8 @@ repository, Vercel, Render, Neon, and OpenAI.
 
 1. Review `git status` and ensure `.env`, build output, and local databases are not committed.
 2. Push the reviewed branch to a GitHub repository.
-3. Do not add secrets to GitHub repository variables unless a later CI workflow explicitly needs
-   them; Vercel and Render hold runtime values.
+3. The production GitHub environment added below holds only the isolated migration URL and secret
+   Render deploy hook. Vercel and Render hold their own runtime values.
 
 ## 2. Create the Vercel project
 
@@ -45,13 +45,22 @@ Deploy once and record the generated HTTPS URL, for example
 ## 3. Create persistent Neon PostgreSQL
 
 1. Create a Neon project and a production database.
-2. Create a least-privileged application role if the selected Neon workflow does not do so
-   automatically.
-3. Copy the application connection URL without printing it into logs or documentation.
-4. Ensure the URL requires TLS (`sslmode=require`; Neon may also supply
+2. Keep the default owner role for migrations only. Create the application login with SQL rather
+   than Neon's Console/CLI/API role-creation path so it is not automatically made a member of
+   `neon_superuser`.
+3. Grant the application role only database `CONNECT`, schema `USAGE`, table
+   `SELECT`/`INSERT`/`UPDATE`/`DELETE`, required sequence/type/function access, and matching default
+   privileges for future objects created by the migration owner. Do not grant database/schema
+   `CREATE`, `CREATEDB`, `CREATEROLE`, replication, superuser, or row-security bypass privileges.
+   Do not grant blanket function execution. The protected workflow removes all application-role
+   access to `public.alembic_version` after every migration.
+4. Copy two URLs without printing either into logs or documentation: a pooled application-role URL
+   for Render's `DATABASE_URL`, and a direct owner-role URL for the GitHub production environment's
+   `MIGRATION_DATABASE_URL` secret. Never add the owner URL to Render.
+5. Ensure both URLs require TLS (`sslmode=require`; Neon may also supply
    `channel_binding=require`). Both `postgresql://` and `postgres://` are accepted and normalized
    to `postgresql+psycopg://` by the backend.
-5. Keep Neon branch restore/history enabled according to the selected plan.
+6. Keep Neon branch restore/history enabled according to the selected plan.
 
 Do not use SQLite for this deployment.
 
@@ -68,7 +77,7 @@ Do not use SQLite for this deployment.
 
 | Variable | Value guidance |
 |---|---|
-| `DATABASE_URL` | Neon TLS connection URL |
+| `DATABASE_URL` | Pooled Neon TLS URL for the restricted application role |
 | `FRONTEND_URL` | Exact generated Vercel HTTPS origin, no trailing slash |
 | `CORS_ORIGINS` | JSON list containing that origin, e.g. `["https://your-project.vercel.app"]` |
 | `OPENAI_API_KEY` | Backend-only OpenAI credential |
@@ -82,7 +91,43 @@ change production to mock mode.
 
 The Blueprint also sets these production controls: `ENVIRONMENT=production`, `DEBUG=false`,
 secure/lax cookies, public registration off, explicit trusted Render hosts, database pool limits,
-request-size limit, AI request ceilings, and managed-proxy forwarding.
+request-size limit, AI request ceilings, managed-proxy forwarding, and automatic deploys off.
+
+### Production migration gate
+
+The repository workflow `.github/workflows/deploy-production.yml` is the only normal production
+deploy path. In GitHub, create an environment named `production` and add exactly these secrets:
+
+| Secret | Value guidance |
+|---|---|
+| `MIGRATION_DATABASE_URL` | Direct Neon TLS URL for the owner/migrator role |
+| `RENDER_DEPLOY_HOOK_URL` | Secret deploy hook from this Render service's Settings page |
+
+For an existing Render service, set **Auto-Deploy** to **Off** in the Render dashboard and verify
+the saved setting before pushing the commit that introduces this workflow. The `render.yaml`
+setting does not protect an already-created service until Render has synchronized the Blueprint,
+so this manual cutover prevents the first gated commit from deploying early.
+
+Restrict the environment to `main` and require approval if the repository plan supports it. The
+workflow first runs the backend tests and static checks without production secrets. Its protected
+job then installs the pinned migration-only dependencies, runs `python -m alembic upgrade head`,
+revokes the runtime role's access to Alembic migration metadata, and calls the Render hook with the
+exact commit SHA. Test, migration, or permission-isolation failure prevents the deploy. Render's
+`autoDeployTrigger: off` is required; do not re-enable automatic deploys.
+
+Production migrations must follow an expand/contract policy because the previously deployed
+Render instance remains live while the migration runs. Add backward-compatible schema first,
+deploy code that tolerates both shapes, and remove or tighten old schema only in a later release.
+Do not combine destructive renames, drops, incompatible rewrites, or constraint tightening with
+the first release that stops using the old shape.
+
+On a brand-new database, the Blueprint's initial web-service deploy can safely fail account
+synchronization before the migration gate is configured. Render keeps failed instances out of
+traffic. After adding both GitHub environment secrets, run **Deploy production** from `main`; the
+workflow creates the schema first and then requests the exact-commit Render deployment. A green
+GitHub job means Render accepted or queued that request; it does not prove the new instance is
+healthy. Confirm the Render deployment reaches **Live**, inspect its fixed bootstrap message, and
+verify `/api/v1/health/ready` before treating the release as complete.
 
 ### Manual Render service values
 
@@ -104,34 +149,34 @@ non-placeholder characters in Render. Never place that secret in the start comma
 
 ### Production bootstrap behavior
 
-The free-plan service needs no Render Shell or separate operator command. Its configured
-`scripts/start.sh` performs one ordered bootstrap on every deployment:
+The free-plan service needs no Render Shell. Migrations have already succeeded before Render is
+triggered. Its configured `scripts/start.sh` performs this fail-closed bootstrap on every deploy:
 
-1. Run the existing migration command `alembic upgrade head` against `DATABASE_URL`.
-2. After all migrations succeed, run the idempotent account-only command
-   `python -m app.cli sync-demo-accounts`.
-3. Start Uvicorn only after both database steps succeed.
+1. Run the idempotent account-only command `python -m app.cli sync-demo-accounts` against the
+   restricted `DATABASE_URL`.
+2. Start Uvicorn with the restricted `DATABASE_URL` only after account synchronization succeeds.
 
-The script fails closed. A migration failure aborts before account synchronization and API startup;
-an account-sync failure also prevents API startup. The bootstrap never drops tables or resets demo
-tickets. Its status lines are fixed strings and do not interpolate environment values. Successful
-deployments include these confirmations in the Render log:
+The script fails closed. An account-sync failure prevents API startup. The bootstrap never drops
+tables or resets demo tickets, and the Render process cannot read the migration credential. Its
+status lines are fixed strings and do not interpolate environment values. Successful deployments
+include this confirmation in the Render log:
 
 ```text
-[bootstrap] Database migrations completed successfully.
 [bootstrap] Demo accounts synchronized successfully.
 ```
 
 This startup mechanism is appropriate for the single instance configured on the Render free plan.
 
-For a paid multi-instance Render service, move the same migration-then-account-sync sequence into
-one Render pre-deploy command so it runs once, and change the start command to:
+For a paid multi-instance Render service, keep migrations in the isolated CI job, move only
+`python -m app.cli sync-demo-accounts` into one Render pre-deploy command, and change the start
+command to:
 
 ```text
 uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
 ```
 
-That ensures the database bootstrap runs once before new instances receive traffic.
+That ensures account synchronization runs once before new instances receive traffic without
+giving any instance the migration credential.
 
 ## 5. Connect the Vercel rewrite
 
@@ -193,8 +238,9 @@ not required.
    disappears from lists/details.
 10. Verify an employee cannot see or call administrator routes, including deletion.
 11. Wait beyond the token expiry or use an expired test token and verify a `401`/sign-in flow.
-12. Confirm the two fixed bootstrap success messages appear in Render, then check Render and
-    Vercel logs for errors without copying secret values into tickets or reports.
+12. Confirm the migration step succeeded in GitHub Actions and the fixed account-sync message
+    appears in Render, then check Render and Vercel logs for errors without copying secret values
+    into tickets or reports.
 
 ## 8. Backups and reset
 
@@ -204,21 +250,25 @@ not required.
 - Test a restore into a separate Neon branch/database before relying on the backup.
 - `python -m app.cli seed-demo --reset` restores only synthetic demo-owned records; run it
   deliberately from a trusted local environment, not as a routine deploy or general reset.
-- A complete manual reset requires explicit database-owner action. Back up first, point
-  `DATABASE_URL` only at the intended disposable database, recreate that database through the
-  provider console, run `alembic upgrade head`, then run the demo seed command.
+- A complete manual reset requires explicit database-owner action. Back up first, point a trusted
+  migration environment's `MIGRATION_DATABASE_URL` and the application's `DATABASE_URL` only at
+  the same intended disposable database, recreate that database through the provider console, run
+  `alembic upgrade head`, then run the demo seed command.
 
 ## Render PostgreSQL alternative
 
 A paid persistent Render PostgreSQL database can replace Neon. Create it in the same region as
-the web service, set `DATABASE_URL` to Render's private/internal connection string, keep the same
-Alembic commands and pool limits, and configure provider backups. Do not use an expiring/free
-database plan for a portfolio demo intended to retain data.
+the web service, set Render's `DATABASE_URL` to a restricted application-role private/internal
+connection string, and keep the separate owner/migrator URL only in the GitHub production
+environment. Retain the same Alembic commands and pool limits, and configure provider backups. Do
+not use an expiring/free database plan for a portfolio demo intended to retain data.
 
 ## Redeploying
 
 - Vercel: push a frontend/config change or select **Redeploy** for the desired deployment.
-- Render: push a backend/migration/config change or select **Manual Deploy → Deploy latest
-  commit**.
-- Each Render deploy reruns the idempotent migration/account bootstrap. Verify its fixed success
-  messages, both health endpoints, and any affected workflow.
+- Render/backend: push to `main` or manually dispatch the **Deploy production** GitHub workflow.
+  Do not use Render's manual deploy for commits that might require a migration, because it bypasses
+  the migration gate.
+- Each gated deploy reruns idempotent migrations in GitHub Actions and account synchronization in
+  Render. Verify the workflow, fixed account-sync message, both health endpoints, and any affected
+  application workflow.

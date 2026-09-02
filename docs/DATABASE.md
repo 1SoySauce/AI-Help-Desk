@@ -48,19 +48,37 @@ alembic current
 alembic history
 ```
 
-`alembic/env.py` reads the same validated `DATABASE_URL` as the application. Production never
-calls `create_all` or drops tables. On the Render free-plan service, `scripts/start.sh` runs
-`alembic upgrade head` before any account synchronization or API startup. A migration failure
-aborts the remaining startup sequence.
+`alembic/env.py` reads the validated `MIGRATION_DATABASE_URL` in production without loading the
+web application's settings. The production GitHub environment is the only runtime that receives
+that owner credential. FastAPI and the demo account synchronization on Render receive only the
+restricted `DATABASE_URL`. Local development may omit `MIGRATION_DATABASE_URL`, in which case
+Alembic falls back to `DATABASE_URL`. Production migrations reject a missing, non-PostgreSQL, or
+non-TLS migration URL; production application startup independently rejects a non-PostgreSQL or
+non-TLS application URL.
+
+Production never calls `create_all` or drops tables. The production workflow runs tests and
+`alembic upgrade head`, revokes application-role access to `public.alembic_version`, then calls the
+secret Render deploy hook for that exact commit. A test, migration, or permission-isolation failure
+prevents deployment. Render auto-deploy is disabled so it cannot race this gate. Hook acceptance
+does not prove the Render instance is healthy; verify the Render deployment and readiness endpoint.
 
 ## Hosted PostgreSQL
 
 - Neon and Render PostgreSQL URLs using `postgres://` or `postgresql://` normalize to
   `postgresql+psycopg://`.
 - Keep provider-supplied TLS query parameters such as `sslmode=require`.
-- A single application engine uses pool pre-ping, pool size 5, overflow 5, and 300-second recycle
-  by default. All are environment-configurable within validated bounds.
-- Alembic uses a `NullPool` for migration connections.
+- Use a pooled Neon URL for the restricted application role in Render's `DATABASE_URL` and a
+  direct Neon URL for the owner/migrator role in the GitHub production environment's
+  `MIGRATION_DATABASE_URL` secret. Never copy the owner URL into Render.
+- The application engine uses pool pre-ping, pool size 5, overflow 5, and 300-second recycle by
+  default. All are environment-configurable within validated bounds.
+- Alembic uses a `NullPool` in the isolated CI job and never shares the application engine or
+  process environment.
+- Grant the restricted role `CONNECT`, schema `USAGE`, table DML, sequence usage, and any required
+  type/function access. Set matching default privileges for objects created later by the migration
+  owner. Do not grant schema/database `CREATE`, `CREATEDB`, `CREATEROLE`, replication, superuser,
+  row-security bypass, or blanket function-execution privileges. The deployment workflow removes
+  all runtime-role privileges from `public.alembic_version` after each migration.
 
 ## Demo accounts, backup, and restoration
 
@@ -73,8 +91,8 @@ python -m app.cli sync-demo-accounts
 It creates or updates the two reserved demo identities by exact email, using passwords supplied
 through Render's environment. It does not delete tickets, seed articles, create duplicate users,
 or alter unrelated accounts. The two addresses are reserved for synthetic use and must not be
-assigned to real users. Fixed startup messages confirm migration and account-sync success without
-printing environment values.
+assigned to real users. GitHub confirms migration and permission-isolation success; fixed Render
+startup messages confirm account-sync success. Neither prints environment values.
 
 Use provider backups/branches plus encrypted `pg_dump` exports. Test restores in a separate
 database. The full demo-data command remains intentionally narrow and is not a backup substitute:

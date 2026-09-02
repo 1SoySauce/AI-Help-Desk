@@ -3,6 +3,7 @@ services:
     name: ai-help-desk-agent-api
     runtime: python
     plan: free
+    autoDeployTrigger: off
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: sh scripts/start.sh

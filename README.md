@@ -150,7 +150,8 @@ python -m app.cli create-admin --email admin@example.com --name "Local Administr
 | Variable | Purpose |
 |---|---|
 | `ENVIRONMENT` | `development`, `testing`, or `production` |
-| `DATABASE_URL` | PostgreSQL connection URL used by the app and Alembic |
+| `DATABASE_URL` | Restricted PostgreSQL application connection used by FastAPI and account sync |
+| `MIGRATION_DATABASE_URL` | Owner/migrator connection supplied only to the production CI migration job |
 | `FRONTEND_URL` | Canonical frontend origin |
 | `CORS_ORIGINS` | JSON list of explicit browser origins |
 | `TRUSTED_HOSTS` | JSON host allow-list |
@@ -197,10 +198,10 @@ Selected architecture:
 - **Frontend:** Vercel Vite project with SPA fallback and `/api/v1` external rewrite
 - **Backend:** Render Python web service using [`render.yaml`](render.yaml)
 - **Database:** persistent Neon PostgreSQL over TLS; persistent paid Render PostgreSQL is an
-  alternative
+  alternative. Production separates the restricted application role from the migration owner.
 - **AI:** OpenAI API from FastAPI only, with `AI_MODE=openai` in production
 
-The exact account-console values, order of operations, migration strategy, verification checks,
+The exact account-console values, CI migration gate, order of operations, verification checks,
 backup steps, and hostname substitution are in
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -213,9 +214,9 @@ The production deployment reserves two synthetic identities:
 | Employee | `demo.employee@example.com` |
 | Administrator | `demo.admin@example.com` |
 
-Enter `DEMO_EMPLOYEE_PASSWORD` and `DEMO_ADMIN_PASSWORD` only in Render's Environment page. On
-every production start, `scripts/start.sh` applies all pending migrations and then runs the
-idempotent account-only command:
+Enter `DEMO_EMPLOYEE_PASSWORD` and `DEMO_ADMIN_PASSWORD` only in Render's Environment page. The
+production workflow applies migrations with an isolated owner credential before it triggers
+Render. On every Render start, `scripts/start.sh` then runs the idempotent account-only command:
 
 ```text
 python -m app.cli sync-demo-accounts
@@ -223,8 +224,9 @@ python -m app.cli sync-demo-accounts
 
 This sync creates or updates only those two reserved accounts, including their roles, active state,
 and password hashes. It does not create duplicates, delete tickets, seed sample data, or alter any
-other user. Do not assign the reserved email addresses to real users. Startup logs report fixed
-migration and account-sync status messages without displaying environment values.
+other user. Do not assign the reserved email addresses to real users. GitHub confirms migration
+and permission-isolation success, while Render confirms account-sync success; neither displays
+environment values.
 
 The larger synthetic dataset remains an optional, deliberate reset. From a trusted local
 environment with the intended database and demo password variables configured, run this from
@@ -257,7 +259,8 @@ See [`docs/SECURITY.md`](docs/SECURITY.md) for the audit and residual risks.
 - No attachments, assignment, notifications, pagination, or full event-sourcing audit log
 - Login and registration do not yet use a distributed rate-limit store; Render/Vercel edge
   controls should complement application limits for a heavily promoted public demo
-- The free Render service can cold-start, and its migration/account bootstrap assumes one instance
+- The free Render service can cold-start; startup account synchronization still assumes one instance,
+  while production migrations are serialized by the protected deployment workflow
 - The Vercel rewrite contains the expected Render service hostname and must be updated if Render
   assigns a suffixed hostname
 - Keyword knowledge retrieval is intentionally small-scale, not semantic/vector search

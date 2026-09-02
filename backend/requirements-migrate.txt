@@ -1,0 +1,9 @@
+# Minimal, pinned dependency set used by the owner-credential migration job.
+alembic==1.18.5
+greenlet==3.5.4
+Mako==1.3.12
+MarkupSafe==3.0.3
+psycopg==3.3.4
+psycopg-binary==3.3.4
+SQLAlchemy==2.0.51
+typing_extensions==4.16.0

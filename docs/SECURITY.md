@@ -42,8 +42,10 @@
 - The current request-size check relies on `Content-Length`; the managed proxies also enforce
   platform limits, but a future upload feature needs streaming limits, file validation, and
   storage isolation.
-- The free Render startup-migration strategy is for one instance. Paid scale-out should use a
-  single pre-deploy migration command.
+- The isolated GitHub production environment holds the owner credential, runs migrations, and
+  removes runtime-role access to `public.alembic_version` before triggering Render. Render receives
+  only the restricted application credential. Protect production-environment approvals and
+  repository write access accordingly.
 - Application logs should be connected to a retention/alerting policy before handling real users.
 - Dependency vulnerability scanning should run in CI (for example, `pip-audit` and the selected
   Node audit service) and findings should be evaluated rather than auto-fixed blindly.
